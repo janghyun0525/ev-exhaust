@@ -115,6 +115,7 @@ input[type=range]{width:100%;accent-color:var(--red);height:32px}
     <div>
       <label class="row"><span>볼륨</span><input type="range" id="vol" min="0" max="100" value="70"><output id="volO" class="num">70</output></label>
       <label class="row"><span>반응 감도</span><input type="range" id="sens" min="50" max="200" value="100"><output id="sensO" class="num">1.0×</output></label>
+      <label class="row"><span>속도 배율</span><input type="range" id="mult" min="10" max="30" step="5" value="20"><output id="multO" class="num">2.0×</output></label>
       <label class="tog"><span>애프터파이어 팝 (감속 시 타닥)</span><input type="checkbox" id="pops" checked></label>
     </div>
   </div>
@@ -143,6 +144,7 @@ input[type=range]{width:100%;accent-color:var(--red);height:32px}
       <li>화면이 꺼지면 브라우저가 GPS와 소리를 멈출 수 있어, 시동 중에는 화면 켜짐을 요청합니다.</li>
       <li>아이폰은 무음 스위치를 켜 두면 소리가 안 날 수 있어요.</li>
       <li>블루투스 자체에 0.1~0.2초 정도 지연이 있어요. 휴대폰 스피커로 들을 때보다 아주 약간 늦게 들립니다.</li>
+      <li><b>속도 배율</b>은 엔진이 느끼는 속도예요. 2×면 실제 30km/h를 60km/h처럼 계산해서 저속에서도 기어가 빨리 올라갑니다. 계기판 속도는 실제 속도 그대로 보여요.</li>
       <li>거치대 위치를 바꿨다면 <b>방향 다시 학습</b>을 눌러 주세요.</li>
       <li>GPS는 터널이나 고층 건물 사이에서 끊길 수 있고, 그동안은 마지막 속도를 유지합니다.</li>
     </ul>
@@ -196,16 +198,16 @@ class EngineDSP{
 {
 const R=(a,b,s)=>Array.from({length:Math.round((b-a)/s)+1},(_,i)=>a+i*s);
 const PROFILES={
-  v8:{name:'V8 머슬',sub:'크로스플레인 6.2L',cyl:8,idle:720,red:6800,ang:R(0,630,90),off:[0,11,-7,15,0,-10,7,-13],amp:[1,.74,.96,.7,1,.82,.9,.68],f1:82,q1:3.2,f2:310,q2:2.6,g0:1.1,g1:1.3,g2:.7,bright:.75,turbo:0,rasp:1.1,gain:1,lope:22,k:[7.5,12.5,18,24,30,37]},
-  f6:{name:'수평대향 6',sub:'자연흡기 4.0L',cyl:6,idle:900,red:9000,ang:R(0,600,120),off:[0,3,-2,2,-3,1],amp:[1,.9,.97,.88,.98,.92],f1:150,q1:3,f2:640,q2:3.5,g0:.7,g1:1,g2:1,bright:1.3,turbo:0,rasp:1.3,gain:1,lope:8,k:[6.5,10.5,14.5,19,23.5,28]},
-  v12:{name:'V12 그란투리스모',sub:'자연흡기 6.5L',cyl:12,idle:880,red:8800,ang:R(0,660,60),off:[0,2,-1,2,-2,1,0,-2,1,2,-1,1],amp:[1,.95,.98,.94,.97,.95,1,.94,.98,.95,.97,.94],f1:210,q1:2.6,f2:860,q2:3,g0:.5,g1:.9,g2:1,bright:1.5,turbo:0,rasp:.9,gain:1,lope:5,k:[7,11.5,16,21,26,32]},
-  i4t:{name:'직렬4 터보',sub:'2.0L 터보',cyl:4,idle:850,red:7000,ang:R(0,540,180),off:[0,4,-3,2],amp:[1,.9,.95,.87],f1:118,q1:2.8,f2:470,q2:2.4,g0:.9,g1:1,g2:.9,bright:1.1,turbo:1,rasp:1.2,gain:1,lope:12,k:[7,12,17.5,23,29,35]}
+  v8:{name:'V8 머슬',sub:'크로스플레인 6.2L',cyl:8,idle:720,red:6800,ang:R(0,630,90),off:[0,11,-7,15,0,-10,7,-13],amp:[1,.74,.96,.7,1,.82,.9,.68],f1:82,q1:3.2,f2:310,q2:2.6,g0:1.1,g1:1.3,g2:.7,bright:.75,turbo:0,rasp:1.1,gain:1,lope:22,k:[7.5,12.5,18,24,30,37,45,54]},
+  f6:{name:'수평대향 6',sub:'자연흡기 4.0L',cyl:6,idle:900,red:9000,ang:R(0,600,120),off:[0,3,-2,2,-3,1],amp:[1,.9,.97,.88,.98,.92],f1:150,q1:3,f2:640,q2:3.5,g0:.7,g1:1,g2:1,bright:1.3,turbo:0,rasp:1.3,gain:1,lope:8,k:[6.5,10.5,14.5,19,23.5,28,34,41]},
+  v12:{name:'V12 그란투리스모',sub:'자연흡기 6.5L',cyl:12,idle:880,red:8800,ang:R(0,660,60),off:[0,2,-1,2,-2,1,0,-2,1,2,-1,1],amp:[1,.95,.98,.94,.97,.95,1,.94,.98,.95,.97,.94],f1:210,q1:2.6,f2:860,q2:3,g0:.5,g1:.9,g2:1,bright:1.5,turbo:0,rasp:.9,gain:1,lope:5,k:[7,11.5,16,21,26,32,39,47]},
+  i4t:{name:'직렬4 터보',sub:'2.0L 터보',cyl:4,idle:850,red:7000,ang:R(0,540,180),off:[0,4,-3,2],amp:[1,.9,.95,.87],f1:118,q1:2.8,f2:470,q2:2.4,g0:.9,g1:1,g2:.9,bright:1.1,turbo:1,rasp:1.2,gain:1,lope:12,k:[7,12,17.5,23,29,35,42,50]}
 };
 const $=id=>document.getElementById(id);
 const store={get(k,d){try{const v=localStorage.getItem('evx.'+k);return v==null?d:JSON.parse(v)}catch(e){return d}},set(k,v){try{localStorage.setItem('evx.'+k,JSON.stringify(v))}catch(e){}}};
 
 let eng=store.get('eng','v8');if(!PROFILES[eng])eng='v8';
-let P=PROFILES[eng],vol=store.get('vol',70),sens=store.get('sens',100),pops=store.get('pops',true),mode='gps';
+let P=PROFILES[eng],vol=store.get('vol',70),sens=store.get('sens',100),mult=store.get('mult',20),pops=store.get('pops',true),mode='gps';
 let ctx=null,master=null,send=()=>{},silent=null,running=false,timer=0,wl=null,watch=null;
 let startT=0,speed=0,rpm=0,gear=1,thr=0,thrS=0,thrIn=0,shiftT=0,cutT=0,blipT=0,revT=0,free=0,pedal=0,brake=0,lastT=0;
 let gS=0,gT=0,gAcc=0,gLast=null,gOk=false;
@@ -241,9 +243,10 @@ $('eng').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)r
   for(const x of $('eng').children)x.setAttribute('aria-pressed',x.dataset.k===eng);buildGauge();send({p:P});meta()});
 
 /* ---------- settings ---------- */
-const syncUI=()=>{$('vol').value=vol;$('volO').textContent=vol;$('sens').value=sens;$('sensO').textContent=(sens/100).toFixed(1)+'×';$('pops').checked=pops};
+const syncUI=()=>{$('vol').value=vol;$('volO').textContent=vol;$('sens').value=sens;$('mult').value=mult;$('multO').textContent=(mult/10).toFixed(1)+'×';$('sensO').textContent=(sens/100).toFixed(1)+'×';$('pops').checked=pops};
 $('vol').addEventListener('input',e=>{vol=+e.target.value;store.set('vol',vol);syncUI();send({vol:vol/100})});
 $('sens').addEventListener('input',e=>{sens=+e.target.value;store.set('sens',sens);syncUI()});
+$('mult').addEventListener('input',e=>{mult=+e.target.value;store.set('mult',mult);syncUI()});
 $('pops').addEventListener('change',e=>{pops=e.target.checked;store.set('pops',pops);send({pops:pops?1:0})});
 
 /* ---------- mode ---------- */
@@ -310,9 +313,9 @@ function tick(){
   const now=performance.now()/1000,dt=clamp(now-lastT,.001,.25);lastT=now;
   if(mode==='demo'){
     thrIn+=((pedal?1:0)-thrIn)*Math.min(1,dt*7);
-    let v=speed/3.6;const gf=[1,.8,.62,.5,.41,.34][gear-1];
+    let v=speed/3.6;const gf=[1,.8,.62,.5,.41,.34,.28,.23][gear-1];
     let a=thrIn*5.2*gf-.18-(1-thrIn)*.6-.00042*v*v-(brake?7.5:0);
-    if(cutT>0)a=Math.min(a,0);if(gear===6&&rpm>P.red*.98)a=Math.min(a,0);
+    if(cutT>0)a=Math.min(a,0);if(gear===P.k.length&&rpm>P.red*.98)a=Math.min(a,0);
     v=Math.max(0,v+a*dt);speed=v*3.6;thr=thrIn;
   }else{
     const el=now-gT,lost=el>5,fast=fOk&&now-mLast<.5;let tv,acc;
@@ -323,13 +326,13 @@ function tick(){
     thr+=(tgt-thr)*Math.min(1,dt*(fast?(tgt<thr?12:10):(tgt<thr?5:3)));
   }
   shiftT-=dt;cutT-=dt;blipT-=dt;revT-=dt;
-  let r=speed/P.k[gear-1]*1000;
+  const vs=speed*mult/10;let r=vs/P.k[gear-1]*1000;
   thrS+=(thr-thrS)*Math.min(1,dt*(thr>thrS?6:.7));
   const up=lerp(P.red*.4,P.red*.95,thrS),dn=Math.max(P.idle*1.5,lerp(P.red*.23,P.red*.45,thrS));
-  if(shiftT<=0&&speed>3){if(r>up&&gear<6&&(thr>=.1||r>P.red*.92)){gear++;shiftT=.45;cutT=.13}else if(gear>1&&r<dn){gear--;shiftT=.45;if(thr<.3)blipT=.17}}
+  if(shiftT<=0&&speed>3){if(r>up&&gear<P.k.length&&(thr>=.1||r>P.red*.92)){gear++;shiftT=.45;cutT=.13}else if(gear>1&&r<dn){gear--;shiftT=.45;if(thr<.3)blipT=.17}}
   if(speed<3&&gear>1&&shiftT<=0){gear=1}
-  r=speed/P.k[gear-1]*1000;
-  if(gear===1)r=Math.max(r,P.idle+thr*Math.max(0,P.red*.4-speed*45));
+  r=vs/P.k[gear-1]*1000;
+  if(gear===1)r=Math.max(r,P.idle+thr*Math.max(0,P.red*.4-vs*45));
   let th=thr;
   if(speed<3&&mode!=='demo'||speed<1&&!pedal){
     if(revT>0){free+=(P.red*.78-free)*Math.min(1,dt*7);th=1}else{free*=Math.exp(-dt*3.2);if(speed<1&&thr<.2)th=Math.min(th,.05)}
