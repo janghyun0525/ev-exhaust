@@ -1,0 +1,396 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#0e0f11">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="EV 배기음">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<title>EV 배기음</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;600&family=Saira+Condensed:wght@500;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: 계기판처럼 짧고 단호하게. 운전자가 한눈에 읽는 말.
+   IDEA: 스포츠카의 타코미터 클러스터 — 앱 전체가 하나의 계기판.
+   PICTURE: 큰 회전계(바늘·레드존·기어·속도)가 첫 화면의 절반.
+   COLOUR and TYPE: 카본 블랙 바탕, 따뜻한 흰 글자, 레드라인 레드 하나. Saira Condensed 숫자 + IBM Plex Sans KR.
+   LAYOUT: 휴대폰은 계기판 → 시동 → 컨트롤 순으로 쌓고, 넓은 화면은 계기판 | 컨트롤 두 칸. */
+:root{color-scheme:dark;--bg:#0e0f11;--panel:#17191c;--panel2:#1f2226;--line:#2c3035;--ink:#f1efe9;--dim:#9ba0a6;--red:#ff3b1f;--hot:#ff7a4d}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "IBM Plex Sans KR",system-ui,-apple-system,sans-serif;overflow-x:clip;-webkit-tap-highlight-color:transparent}
+.band{padding:clamp(20px,4vw,56px) max(5vw,16px)}
+.num{font-family:"Saira Condensed","IBM Plex Sans KR",sans-serif;font-variant-numeric:tabular-nums}
+.top{display:flex;align-items:center;justify-content:space-between;gap:12px;padding-bottom:0;max-width:1240px;margin:auto}
+h1{font-size:clamp(26px,5vw,40px);line-height:1.05;margin:0;letter-spacing:-.01em}
+h1 b{color:var(--red);font-weight:600}
+.pill{font-size:13px;color:var(--dim);border:1px solid var(--line);border-radius:99px;padding:5px 12px;white-space:nowrap}
+.pill.on{color:var(--ink);border-color:var(--red)}
+.app{display:grid;gap:clamp(20px,3vw,40px);max-width:1240px;margin:auto}
+@media(min-width:900px){.app{grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);align-items:start}}
+.dash{position:relative;width:min(100%,480px);aspect-ratio:1;margin:0 auto;cursor:pointer;user-select:none;-webkit-user-select:none;touch-action:manipulation}
+.dash svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+.mid{position:absolute;inset:0;display:grid;place-content:center;text-align:center;pointer-events:none}
+.gear{font-size:clamp(72px,22vw,120px);line-height:.9;font-weight:700}
+.spd{font-size:clamp(26px,7vw,38px);font-weight:500;line-height:1}
+.spd small{font-size:15px;color:var(--dim);margin-left:4px}
+.rpm{font-size:14px;color:var(--dim);margin-top:6px}
+.hint{text-align:center;color:var(--dim);font-size:13px;margin:6px 0 0}
+.ctl{display:grid;gap:18px}
+.go{width:100%;min-height:64px;border:0;border-radius:16px;background:var(--red);color:#fff;font:600 20px/1 "IBM Plex Sans KR",sans-serif;cursor:pointer;box-shadow:0 8px 30px -10px var(--red)}
+.go.on{background:var(--panel2);color:var(--ink);box-shadow:inset 0 0 0 2px var(--red)}
+button:focus-visible,input:focus-visible,label:focus-within{outline:2px solid var(--hot);outline-offset:2px}
+.seg{display:grid;grid-template-columns:1fr 1fr;background:var(--panel);border-radius:12px;padding:4px;gap:4px}
+.seg button{min-height:44px;border:0;border-radius:9px;background:none;color:var(--dim);font:600 15px "IBM Plex Sans KR",sans-serif;cursor:pointer}
+.seg button[aria-pressed=true]{background:var(--panel2);color:var(--ink)}
+.pads{display:grid;grid-template-columns:1fr 2fr;gap:10px}
+.pads[hidden]{display:none}
+.pad{min-height:88px;border:1px solid var(--line);border-radius:14px;background:var(--panel);color:var(--ink);font:600 17px "IBM Plex Sans KR",sans-serif;touch-action:none;user-select:none;-webkit-user-select:none;cursor:pointer}
+.pad.down{background:var(--panel2);border-color:var(--red)}
+.pad.gas{background:linear-gradient(#22252a,#17191c)}
+.lbl{font-size:13px;color:var(--dim);margin:0 0 8px}
+.eng{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.eng button{text-align:left;min-height:64px;padding:10px 14px;border:1px solid var(--line);border-radius:12px;background:var(--panel);color:var(--ink);cursor:pointer;font:600 16px "IBM Plex Sans KR",sans-serif}
+.eng button span{display:block;font-weight:400;font-size:13px;color:var(--dim)}
+.eng button[aria-pressed=true]{border-color:var(--red);background:var(--panel2)}
+.row{display:grid;grid-template-columns:7em minmax(0,1fr) 3em;align-items:center;gap:10px;min-height:44px}
+.row output{text-align:right;color:var(--dim);font-size:14px}
+input[type=range]{width:100%;accent-color:var(--red);height:32px}
+.tog{display:flex;align-items:center;justify-content:space-between;min-height:44px;cursor:pointer}
+.tog input{width:22px;height:22px;accent-color:var(--red)}
+.note{background:var(--panel);border-left:3px solid var(--red);border-radius:8px;padding:12px 14px;font-size:14px;color:var(--ink)}
+.note[hidden]{display:none}
+.sens{display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:14px;color:var(--dim);margin:-6px 0 0;min-height:44px}
+.sens[hidden]{display:none}
+.sens b{color:var(--ink);font-weight:600}
+.sens button{flex:none;min-height:36px;padding:0 12px;border:1px solid var(--line);border-radius:99px;background:none;color:var(--dim);font:14px "IBM Plex Sans KR",sans-serif;cursor:pointer}
+.sens button[hidden]{display:none}
+.help{max-width:1240px;margin:auto;padding-top:8px;display:grid;gap:24px}
+@media(min-width:900px){.help{grid-template-columns:repeat(3,minmax(0,1fr))}}
+.help h2{font-size:18px;margin:0 0 8px}
+.help ol,.help ul{margin:0;padding-left:1.2em;color:var(--dim);font-size:15px}
+.help li{margin-bottom:6px}
+.help b{color:var(--ink);font-weight:600}
+@media(prefers-reduced-motion:reduce){.go{box-shadow:none}}
+</style>
+</head>
+<body>
+<header class="band top">
+  <h1>EV <b>배기음</b></h1>
+  <span class="pill" id="st">대기 중</span>
+</header>
+
+<main class="band app">
+  <div>
+    <div class="dash" id="dash" role="button" aria-label="정차 중 탭하면 공회전 레브">
+      <svg viewBox="0 0 300 300" id="gauge" aria-hidden="true"></svg>
+      <div class="mid">
+        <div class="gear num" id="gear">N</div>
+        <div class="spd num"><span id="spd">0</span><small>km/h</small></div>
+        <div class="rpm num" id="rpm">0 rpm</div>
+      </div>
+    </div>
+    <p class="hint">정차 중 계기판을 탭하면 공회전 레브</p>
+  </div>
+
+  <div class="ctl">
+    <button class="go" id="go">시동 걸기</button>
+    <div class="seg" role="group" aria-label="모드">
+      <button id="mGps" aria-pressed="true">GPS 주행</button>
+      <button id="mDemo" aria-pressed="false">데모</button>
+    </div>
+    <p class="sens" id="sensSt" hidden><span id="sensT"></span><button id="relearn" hidden>방향 다시 학습</button></p>
+    <div class="note" id="note" hidden></div>
+    <div class="pads" id="pads" hidden>
+      <button class="pad" id="brake">브레이크</button>
+      <button class="pad gas" id="gas">가속 (꾹 누르기)</button>
+    </div>
+    <div>
+      <p class="lbl">엔진</p>
+      <div class="eng" id="eng"></div>
+    </div>
+    <div>
+      <label class="row"><span>볼륨</span><input type="range" id="vol" min="0" max="100" value="70"><output id="volO" class="num">70</output></label>
+      <label class="row"><span>반응 감도</span><input type="range" id="sens" min="50" max="200" value="100"><output id="sensO" class="num">1.0×</output></label>
+      <label class="tog"><span>애프터파이어 팝 (감속 시 타닥)</span><input type="checkbox" id="pops" checked></label>
+    </div>
+  </div>
+</main>
+
+<section class="band help">
+  <div>
+    <h2>사용법</h2>
+    <ol>
+      <li>휴대폰을 차에 <b>블루투스로 연결</b>하고 차량 오디오 소스를 블루투스로 둡니다.</li>
+      <li>엔진을 고르고 <b>시동 걸기</b>를 누른 뒤 <b>동작 및 방향</b>, <b>위치</b> 권한을 허용합니다.</li>
+      <li>휴대폰을 거치대에 두고 <b>화면을 켠 채로</b> 출발하세요. 속도와 가감속에 따라 RPM과 기어가 바뀌고, 회생제동으로 감속하면 팝 소리가 납니다. 처음 몇 번 가속·감속하면 휴대폰이 놓인 방향을 학습하고, 그 뒤로는 가속도 센서로 즉시 반응해요.</li>
+    </ol>
+  </div>
+  <div>
+    <h2>안전 수칙</h2>
+    <ul>
+      <li><b>사이렌과 경적이 들리는 볼륨</b>을 유지하세요.</li>
+      <li>설정은 출발 전에 끝내고, 주행 중에는 조작하지 마세요.</li>
+      <li>소리는 실내 스피커로만 나며 차량 외부 경고음(AVAS)을 대신하지 않습니다.</li>
+    </ul>
+  </div>
+  <div>
+    <h2>알아둘 점</h2>
+    <ul>
+      <li>화면이 꺼지면 브라우저가 GPS와 소리를 멈출 수 있어, 시동 중에는 화면 켜짐을 요청합니다.</li>
+      <li>아이폰은 무음 스위치를 켜 두면 소리가 안 날 수 있어요.</li>
+      <li>블루투스 자체에 0.1~0.2초 정도 지연이 있어요. 휴대폰 스피커로 들을 때보다 아주 약간 늦게 들립니다.</li>
+      <li>거치대 위치를 바꿨다면 <b>방향 다시 학습</b>을 눌러 주세요.</li>
+      <li>GPS는 터널이나 고층 건물 사이에서 끊길 수 있고, 그동안은 마지막 속도를 유지합니다.</li>
+    </ul>
+  </div>
+</section>
+
+<script>
+class EngineDSP{
+  constructor(sr){this.sr=sr;this.seed=22222;this.rpm=800;this.tr=800;this.th=0;this.tt=0;this.vol=.7;this.pops=1;this.cut=0;
+    this.e=0;this.pop=0;this.bov=0;this.boost=0;this.wp=0;this.nl=0;this.lp1=0;this.lpd=0;this.lp2=0;this.lp3=0;this.hx=0;this.hy=0;this.p=null}
+  rnd(){this.seed=(Math.imul(this.seed,1664525)+1013904223)>>>0;return this.seed/4294967296}
+  bp(f,q){const w=2*Math.PI*f/this.sr,a=Math.sin(w)/(2*q),a0=1+a;return{b0:a/a0,b2:-a/a0,a1:-2*Math.cos(w)/a0,a2:(1-a)/a0,x1:0,x2:0,y1:0,y2:0}}
+  run(s,x){const y=s.b0*x+s.b2*s.x2-s.a1*s.y1-s.a2*s.y2;s.x2=s.x1;s.x1=x;s.y2=s.y1;s.y1=y;return y}
+  profile(p){this.p=p;this.r1=this.bp(p.f1,p.q1);this.r2=this.bp(p.f2,p.q2);this.rh=this.bp(2600,.9);this.rp=this.bp(1100,1.1);this.rb=this.bp(3800,1.4);this.rr=this.bp(p.f2*3.2,1.3);
+    this.fa=p.ang.map((a,i)=>({a:a+p.off[i],m:p.amp[i]})).sort((x,y)=>x.a-y.a);this.ni=0;this.ph=this.fa[0].a}
+  set(m){if(m.p)this.profile(m.p);
+    if(m.th!=null){if(this.p&&this.p.turbo&&m.th<.1&&this.tt>.45&&this.boost>.3)this.bov=Math.max(this.bov,.6*this.boost);this.tt=m.th}
+    if(m.rpm!=null)this.tr=m.rpm;if(m.vol!=null)this.vol=m.vol;if(m.pops!=null)this.pops=m.pops;if(m.cut!=null)this.cut=m.cut}
+  fire(m){const p=this.p,r=this.rnd();
+    if(this.cut){if(r<.85){if(this.pops&&this.rnd()<.3)this.pop=Math.max(this.pop,.6+this.rnd()*.6);return}}
+    if(this.rpm>p.red*.985&&r<.6)return;
+    if(this.th<.06&&this.rpm>2400){if(r<.4){if(this.pops&&this.rnd()<.12+.25*Math.min(1,(this.rpm-2400)/4000))this.pop=Math.max(this.pop,.45+this.rnd()*.9);return}}
+    this.e+=(.3+.7*this.th)*m*(.93+this.rnd()*.14)}
+  render(out){const n=out.length,sr=this.sr,p=this.p;if(!p){out.fill(0);return}
+    const kr=1-Math.exp(-1/(sr*.035)),kt=1-Math.exp(-1/(sr*.02));
+    const fp=Math.max(5,this.rpm/60*p.cyl/2),tau=Math.min(.011,Math.max(.0016,.32/fp)),dec=Math.exp(-1/(sr*tau));
+    const fc=Math.min(9500,(450+3300*this.th+this.rpm*.35)*p.bright),a=1-Math.exp(-2*Math.PI*fc/sr);
+    const pd=Math.exp(-1/(sr*.011)),bd=Math.exp(-1/(sr*.22)),kl=.12,kd=1-Math.exp(-2*Math.PI*35/sr),hp=Math.exp(-2*Math.PI*28/sr);
+    const drive=1.2+3.2*this.th,nd=Math.tanh(drive),load=.55+.45*Math.min(1,this.rpm/p.red*1.3);
+    if(p.turbo){const bt=this.th*Math.min(1,this.rpm/(p.red*.55));this.boost+=(bt-this.boost)*(1-Math.exp(-n/sr/(bt>this.boost?.7:.25)))}
+    for(let i=0;i<n;i++){
+      this.rpm+=(this.tr-this.rpm)*kr;this.th+=(this.tt-this.th)*kt;
+      this.ph+=this.rpm/60*360/sr;
+      while(this.ph>=this.fa[this.ni].a){this.fire(this.fa[this.ni].m);if(++this.ni>=this.fa.length){this.ni=0;this.ph-=720}}
+      const w=this.rnd()*2-1;this.nl+=(w-this.nl)*.35;
+      const ex=this.e*(1+.5*this.nl);this.e*=dec;
+      const pp=this.pop*w;this.pop*=pd;
+      this.lp1+=(ex-this.lp1)*kl;this.lpd+=(this.lp1-this.lpd)*kd;
+      let s=(this.lp1-this.lpd)*p.g0+this.run(this.r1,ex+pp*.4)*p.g1*6+this.run(this.r2,ex)*p.g2*4;
+      s+=this.run(this.rp,pp)*2.2+this.run(this.rr,ex*this.nl)*(.5+1.5*this.th)*p.rasp*5;
+      s+=this.run(this.rh,w)*(.01+.05*this.th)*(this.rpm/p.red);
+      if(p.turbo){this.wp+=2*Math.PI*(1500+6500*this.boost)/sr;if(this.wp>6.2832)this.wp-=6.2832;
+        s+=Math.sin(this.wp)*.035*this.boost*this.boost+this.run(this.rb,w)*this.bov*1.4;this.bov*=bd}
+      s=Math.tanh(s*drive)/nd;
+      this.lp2+=(s-this.lp2)*a;this.lp3+=(this.lp2-this.lp3)*a;
+      const y=hp*(this.hy+this.lp3-this.hx);this.hx=this.lp3;this.hy=y;
+      out[i]=Math.tanh(y*p.gain*this.vol*load*1.15)*.9}
+  }
+}
+
+{
+const R=(a,b,s)=>Array.from({length:Math.round((b-a)/s)+1},(_,i)=>a+i*s);
+const PROFILES={
+  v8:{name:'V8 머슬',sub:'크로스플레인 6.2L',cyl:8,idle:720,red:6800,ang:R(0,630,90),off:[0,11,-7,15,0,-10,7,-13],amp:[1,.74,.96,.7,1,.82,.9,.68],f1:82,q1:3.2,f2:310,q2:2.6,g0:1.1,g1:1.3,g2:.7,bright:.75,turbo:0,rasp:1.1,gain:1,lope:22,k:[7.5,12.5,18,24,30,37]},
+  f6:{name:'수평대향 6',sub:'자연흡기 4.0L',cyl:6,idle:900,red:9000,ang:R(0,600,120),off:[0,3,-2,2,-3,1],amp:[1,.9,.97,.88,.98,.92],f1:150,q1:3,f2:640,q2:3.5,g0:.7,g1:1,g2:1,bright:1.3,turbo:0,rasp:1.3,gain:1,lope:8,k:[6.5,10.5,14.5,19,23.5,28]},
+  v12:{name:'V12 그란투리스모',sub:'자연흡기 6.5L',cyl:12,idle:880,red:8800,ang:R(0,660,60),off:[0,2,-1,2,-2,1,0,-2,1,2,-1,1],amp:[1,.95,.98,.94,.97,.95,1,.94,.98,.95,.97,.94],f1:210,q1:2.6,f2:860,q2:3,g0:.5,g1:.9,g2:1,bright:1.5,turbo:0,rasp:.9,gain:1,lope:5,k:[7,11.5,16,21,26,32]},
+  i4t:{name:'직렬4 터보',sub:'2.0L 터보',cyl:4,idle:850,red:7000,ang:R(0,540,180),off:[0,4,-3,2],amp:[1,.9,.95,.87],f1:118,q1:2.8,f2:470,q2:2.4,g0:.9,g1:1,g2:.9,bright:1.1,turbo:1,rasp:1.2,gain:1,lope:12,k:[7,12,17.5,23,29,35]}
+};
+const $=id=>document.getElementById(id);
+const store={get(k,d){try{const v=localStorage.getItem('evx.'+k);return v==null?d:JSON.parse(v)}catch(e){return d}},set(k,v){try{localStorage.setItem('evx.'+k,JSON.stringify(v))}catch(e){}}};
+
+let eng=store.get('eng','v8');if(!PROFILES[eng])eng='v8';
+let P=PROFILES[eng],vol=store.get('vol',70),sens=store.get('sens',100),pops=store.get('pops',true),mode='gps';
+let ctx=null,master=null,send=()=>{},silent=null,running=false,timer=0,wl=null,watch=null;
+let startT=0,speed=0,rpm=0,gear=1,thr=0,thrS=0,thrIn=0,shiftT=0,cutT=0,blipT=0,revT=0,free=0,pedal=0,brake=0,lastT=0;
+let gS=0,gT=0,gAcc=0,gLast=null,gOk=false;
+
+/* ---------- gauge ---------- */
+const NS='http://www.w3.org/2000/svg',C=150;
+let gMax=8000,needle,prog;
+const ang=r=>135+270*Math.min(1,Math.max(0,r/gMax));
+const pt=(r,d)=>{const t=d*Math.PI/180;return[(C+r*Math.cos(t)).toFixed(2),(C+r*Math.sin(t)).toFixed(2)]};
+const arc=(r,a0,a1)=>{const[x0,y0]=pt(r,a0),[x1,y1]=pt(r,a1);return`M${x0} ${y0}A${r} ${r} 0 ${a1-a0>180?1:0} 1 ${x1} ${y1}`};
+function buildGauge(){
+  gMax=(Math.ceil(P.red/1000)+1)*1000;const K=gMax/1000;let h='';
+  h+=`<circle cx="150" cy="150" r="146" fill="#131518" stroke="#2c3035" stroke-width="1.5"/>`;
+  h+=`<path d="${arc(132,135,405)}" fill="none" stroke="#24272b" stroke-width="7" stroke-linecap="round"/>`;
+  h+=`<path d="${arc(132,ang(P.red),405)}" fill="none" stroke="#ff3b1f" stroke-width="7" stroke-opacity=".45"/>`;
+  h+=`<path id="prog" d="${arc(132,135,405)}" pathLength="100" fill="none" stroke="#f1efe9" stroke-width="7" stroke-linecap="round" stroke-dasharray="100 100" stroke-dashoffset="100"/>`;
+  for(let i=0;i<=K*2;i++){const r=i*500,a=ang(r),big=i%2===0,[x0,y0]=pt(big?118:122,a),[x1,y1]=pt(127,a);
+    h+=`<line x1="${x0}" y1="${y0}" x2="${x1}" y2="${y1}" stroke="${r>=P.red?'#ff3b1f':'#9ba0a6'}" stroke-width="${big?2.2:1.2}"/>`;
+    if(big){const[tx,ty]=pt(102,a);h+=`<text x="${tx}" y="${ty}" fill="${r>=P.red?'#ff3b1f':'#c9cbcf'}" font-family="Saira Condensed,sans-serif" font-size="15" font-weight="500" text-anchor="middle" dominant-baseline="central">${i/2}</text>`}}
+  h+=`<text x="150" y="232" fill="#9ba0a6" font-size="10" text-anchor="middle" font-family="IBM Plex Sans KR,sans-serif">×1000 rpm</text>`;
+  h+=`<g id="needle"><line x1="214" y1="150" x2="270" y2="150" stroke="#ff3b1f" stroke-width="4" stroke-linecap="round"/></g>`;
+  $('gauge').innerHTML=h;needle=$('needle');prog=$('prog');draw()}
+function draw(){
+  needle.setAttribute('transform',`rotate(${ang(rpm).toFixed(2)} 150 150)`);
+  prog.setAttribute('stroke-dashoffset',(100-100*Math.min(1,rpm/gMax)).toFixed(2));
+  prog.setAttribute('stroke',rpm>P.red*.88?'#ff3b1f':'#f1efe9');
+  $('gear').textContent=running?(speed<1&&thr<.1?'N':gear):'N';
+  $('spd').textContent=Math.round(speed);$('rpm').textContent=Math.round(rpm/10)*10+' rpm'}
+
+/* ---------- engine buttons ---------- */
+$('eng').innerHTML=Object.entries(PROFILES).map(([k,p])=>`<button data-k="${k}" aria-pressed="${k===eng}">${p.name}<span>${p.sub}</span></button>`).join('');
+$('eng').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;eng=b.dataset.k;P=PROFILES[eng];store.set('eng',eng);
+  for(const x of $('eng').children)x.setAttribute('aria-pressed',x.dataset.k===eng);buildGauge();send({p:P});meta()});
+
+/* ---------- settings ---------- */
+const syncUI=()=>{$('vol').value=vol;$('volO').textContent=vol;$('sens').value=sens;$('sensO').textContent=(sens/100).toFixed(1)+'×';$('pops').checked=pops};
+$('vol').addEventListener('input',e=>{vol=+e.target.value;store.set('vol',vol);syncUI();send({vol:vol/100})});
+$('sens').addEventListener('input',e=>{sens=+e.target.value;store.set('sens',sens);syncUI()});
+$('pops').addEventListener('change',e=>{pops=e.target.checked;store.set('pops',pops);send({pops:pops?1:0})});
+
+/* ---------- mode ---------- */
+function note(t){$('note').textContent=t;$('note').hidden=!t}
+function setMode(m){mode=m;$('mGps').setAttribute('aria-pressed',m==='gps');$('mDemo').setAttribute('aria-pressed',m==='demo');$('pads').hidden=m!=='demo';
+  if(m==='demo'){stopGps();disableMotion();note('')}else if(running){startGps();enableMotion(askMotion())}status();sensorStatus()}
+$('mGps').onclick=()=>setMode('gps');$('mDemo').onclick=()=>setMode('demo');
+function status(t){const s=$('st');s.classList.toggle('on',running);
+  s.textContent=t||(!running?'대기 중':mode==='demo'?'데모 주행':gOk?'GPS 주행 중':'GPS 찾는 중…')}
+
+/* ---------- GPS ---------- */
+function hav(a,b){const R=6371000,r=Math.PI/180,dl=(b.lat-a.lat)*r,dn=(b.lon-a.lon)*r,x=Math.sin(dl/2)**2+Math.cos(a.lat*r)*Math.cos(b.lat*r)*Math.sin(dn/2)**2;return 2*R*Math.asin(Math.sqrt(x))}
+function onPos(pos){const c=pos.coords,t=pos.timestamp/1000,cur={t,lat:c.latitude,lon:c.longitude};
+  let s=c.speed;if(s==null||isNaN(s))s=gLast&&t>gLast.t?hav(gLast,cur)/(t-gLast.t):0;
+  if(s<.45||(c.accuracy>60&&s<2))s=0;
+  if(gLast){const dt=t-gLast.t;if(dt>.2&&dt<6){const ar=Math.max(-8,Math.min(8,(s-gLast.s)/dt));gAcc=gAcc*.35+ar*.65;learn(ar)}}
+  if(fOk)vF+=(s-vF)*.4;
+  cur.s=s;gLast=cur;gS=s;gT=performance.now()/1000;gOk=true;note('');status()}
+function onErr(e){gOk=false;
+  if(e.code===1){note('위치 권한이 없어 GPS 주행을 할 수 없어요. 이 미리보기 화면처럼 위치 접근이 막힌 곳에서는 데모 모드로 들어 보세요.');setMode('demo')}
+  else status('GPS 신호 약함')}
+function startGps(){if(watch!=null)return;if(!navigator.geolocation){onErr({code:1});return}
+  try{watch=navigator.geolocation.watchPosition(onPos,onErr,{enableHighAccuracy:true,maximumAge:0,timeout:20000})}catch(e){onErr({code:1})}}
+function stopGps(){if(watch!=null)navigator.geolocation.clearWatch(watch);watch=null;gOk=false;gLast=null;gAcc=0}
+
+/* ---------- accelerometer: fast response ---------- */
+const dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2],len=a=>Math.hypot(a[0],a[1],a[2]);
+let mAllowed=null,mListen=false,mOn=false,mLast=0,aF=[0,0,0],aSum=[0,0,0],aN=0,aL=0,vF=0,bad=0,fOk=false,learnN=0;
+let fwd=store.get('fwd',null);if(Array.isArray(fwd)&&fwd.length===3&&len(fwd)>.1)learnN=-1;else fwd=[0,0,0];
+function askMotion(){const D=window.DeviceMotionEvent;if(!D)return Promise.resolve(false);
+  if(typeof D.requestPermission==='function')return D.requestPermission().then(r=>r==='granted').catch(()=>false);
+  return Promise.resolve(true)}
+function enableMotion(pr){pr.then(ok=>{mAllowed=ok;if(ok&&!mListen&&running){addEventListener('devicemotion',onMotion);mListen=true}sensorStatus()})}
+function disableMotion(){if(mListen)removeEventListener('devicemotion',onMotion);mListen=false;mOn=false}
+function onMotion(e){const li=e.acceleration,ig=e.accelerationIncludingGravity;
+  if(!li||!ig||li.x==null||ig.x==null)return;
+  const t=performance.now()/1000,dt=mLast?clamp(t-mLast,.001,.1):.016;mLast=t;if(!mOn){mOn=true;sensorStatus()}
+  const a=[li.x,li.y,li.z],g=[ig.x-li.x,ig.y-li.y,ig.z-li.z],gl=len(g)||1,gu=g.map(v=>v/gl),pa=dot(a,gu);
+  const k=Math.min(1,dt/.12);
+  for(let i=0;i<3;i++){const h=a[i]-pa*gu[i];aF[i]+=(h-aF[i])*k;aSum[i]+=h}aN++;
+  if(fOk){const pf=dot(fwd,gu),fh=fwd.map((v,i)=>v-pf*gu[i]),fl=len(fh)||1;
+    aL=dot(aF,fh)/fl;vF=Math.max(0,vF+aL*dt);
+    if(gOk&&gS===0&&vF<1.5&&Math.abs(aL)<.35)vF*=Math.exp(-dt*3)}}
+function learn(aRaw){if(!aN)return;const av=aSum.map(v=>v/aN);aSum=[0,0,0];aN=0;
+  if(Math.abs(aRaw)<.5||len(av)<.25)return;
+  const n=len(av),u=av.map(v=>v*Math.sign(aRaw)/n),fl=len(fwd)||1,c=dot(u,fwd)/fl;
+  if(learnN===-1){if(c>.6){learnN=3;fOk=true;vF=gS}else{fwd=[0,0,0];learnN=0}}
+  else if(fOk){if(c<-.3){if(++bad>=3){relearn();return}}else bad=0}
+  const w=learnN<1?1:.2;for(let i=0;i<3;i++)fwd[i]=fwd[i]*(1-w)+u[i]*w;learnN++;
+  if(learnN>=2&&!fOk){fOk=true;vF=gS}
+  store.set('fwd',fwd);sensorStatus()}
+function relearn(){fwd=[0,0,0];learnN=0;fOk=false;bad=0;aL=0;store.set('fwd',null);sensorStatus()}
+function sensorStatus(){const el=$('sensSt'),show=running&&mode==='gps';el.hidden=!show;if(!show)return;
+  const t=$('sensT');$('relearn').hidden=!fOk;
+  if(mAllowed===false)t.textContent='가속도 센서 권한이 없어 GPS만으로 반응해요 (약 1초 늦음).';
+  else if(mAllowed&&!mOn&&performance.now()/1000-startT>3)t.textContent='이 기기에는 가속도 센서가 없어 GPS만으로 반응해요.';
+  else if(fOk)t.innerHTML='<b>빠른 반응 켜짐</b> · 가속도 센서로 즉시 반응';
+  else t.textContent='빠른 반응 준비 중 · 출발해서 몇 번 가속·감속하면 켜져요';}
+$('relearn').onclick=relearn;
+
+/* ---------- vehicle + gearbox ---------- */
+const clamp=(x,a,b)=>Math.max(a,Math.min(b,x)),lerp=(a,b,t)=>a+(b-a)*t;
+function tick(){
+  const now=performance.now()/1000,dt=clamp(now-lastT,.001,.25);lastT=now;
+  if(mode==='demo'){
+    thrIn+=((pedal?1:0)-thrIn)*Math.min(1,dt*7);
+    let v=speed/3.6;const gf=[1,.8,.62,.5,.41,.34][gear-1];
+    let a=thrIn*5.2*gf-.18-(1-thrIn)*.6-.00042*v*v-(brake?7.5:0);
+    if(cutT>0)a=Math.min(a,0);if(gear===6&&rpm>P.red*.98)a=Math.min(a,0);
+    v=Math.max(0,v+a*dt);speed=v*3.6;thr=thrIn;
+  }else{
+    const el=now-gT,lost=el>5,fast=fOk&&now-mLast<.5;let tv,acc;
+    if(fast){tv=vF;acc=aL}else{tv=gOk?Math.max(0,gS+(lost?0:gAcc*Math.min(1.2,el))):0;acc=lost?0:gAcc}
+    speed+=(tv*3.6-speed)*Math.min(1,dt*(fast?15:4));if(speed<1&&tv<.3)speed=Math.max(0,speed-dt*5);
+    acc*=sens/100;
+    const tgt=speed<2&&acc<.3?.03:acc>=0?.13+clamp(acc*.32,0,.87):acc>-.3?.13*(1+acc/.3):0;
+    thr+=(tgt-thr)*Math.min(1,dt*(fast?(tgt<thr?12:10):(tgt<thr?5:3)));
+  }
+  shiftT-=dt;cutT-=dt;blipT-=dt;revT-=dt;
+  let r=speed/P.k[gear-1]*1000;
+  thrS+=(thr-thrS)*Math.min(1,dt*(thr>thrS?6:.7));
+  const up=lerp(P.red*.4,P.red*.95,thrS),dn=Math.max(P.idle*1.5,lerp(P.red*.23,P.red*.45,thrS));
+  if(shiftT<=0&&speed>3){if(r>up&&gear<6&&(thr>=.1||r>P.red*.92)){gear++;shiftT=.45;cutT=.13}else if(gear>1&&r<dn){gear--;shiftT=.45;if(thr<.3)blipT=.17}}
+  if(speed<3&&gear>1&&shiftT<=0){gear=1}
+  r=speed/P.k[gear-1]*1000;
+  if(gear===1)r=Math.max(r,P.idle+thr*Math.max(0,P.red*.4-speed*45));
+  let th=thr;
+  if(speed<3&&mode!=='demo'||speed<1&&!pedal){
+    if(revT>0){free+=(P.red*.78-free)*Math.min(1,dt*7);th=1}else{free*=Math.exp(-dt*3.2);if(speed<1&&thr<.2)th=Math.min(th,.05)}
+    r=Math.max(r,P.idle+free)}else free=0;
+  r+=Math.sin(now*7.3)*P.lope*(r<P.idle*1.3?1:0)+(Math.random()-.5)*P.lope*.6;
+  r=clamp(r,P.idle*.95,P.red);
+  rpm+=(r-rpm)*Math.min(1,dt*(cutT>0?18:14));
+  if(cutT>0)th=0;if(blipT>0)th=.75;
+  send({rpm,th,cut:cutT>0?1:0});draw()}
+
+/* ---------- audio ---------- */
+function silentUrl(){const n=4000,b=new ArrayBuffer(44+n),v=new DataView(b),w=(o,s)=>[...s].forEach((c,i)=>v.setUint8(o+i,c.charCodeAt(0)));
+  w(0,'RIFF');v.setUint32(4,36+n,true);w(8,'WAVEfmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);v.setUint32(24,8000,true);v.setUint32(28,8000,true);v.setUint16(32,1,true);v.setUint16(34,8,true);w(36,'data');v.setUint32(40,n,true);
+  for(let i=0;i<n;i++)v.setUint8(44+i,128);return URL.createObjectURL(new Blob([b],{type:'audio/wav'}))}
+function meta(){try{if('mediaSession'in navigator)navigator.mediaSession.metadata=new MediaMetadata({title:'가상 배기음',artist:P.name+' · '+P.sub,album:'EV 배기음'})}catch(e){}}
+async function initAudio(){
+  try{if(navigator.audioSession)navigator.audioSession.type='playback'}catch(e){}
+  ctx=new(window.AudioContext||window.webkitAudioContext)({latencyHint:'interactive'});ctx.resume();
+  silent=new Audio(silentUrl());silent.loop=true;silent.play().catch(()=>{});
+  master=ctx.createGain();master.gain.value=0;
+  const comp=ctx.createDynamicsCompressor();comp.threshold.value=-10;comp.ratio.value=4;
+  let node;
+  try{
+    const src=EngineDSP.toString()+`;class EP extends AudioWorkletProcessor{constructor(){super();this.d=new EngineDSP(sampleRate);this.port.onmessage=e=>this.d.set(e.data)}process(i,o){const c=o[0];this.d.render(c[0]);for(let k=1;k<c.length;k++)c[k].set(c[0]);return true}}registerProcessor('ev-engine',EP);`;
+    await ctx.audioWorklet.addModule(URL.createObjectURL(new Blob([src],{type:'text/javascript'})));
+    node=new AudioWorkletNode(ctx,'ev-engine',{numberOfInputs:0,outputChannelCount:[2]});send=m=>node.port.postMessage(m);
+  }catch(e){
+    const d=new EngineDSP(ctx.sampleRate);node=ctx.createScriptProcessor(512,1,2);
+    node.onaudioprocess=ev=>{const a=ev.outputBuffer.getChannelData(0);d.render(a);ev.outputBuffer.getChannelData(1).set(a)};send=m=>d.set(m)}
+  node.connect(comp).connect(master).connect(ctx.destination);meta()}
+async function wake(){try{if(navigator.wakeLock&&running)wl=await navigator.wakeLock.request('screen')}catch(e){}}
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&running){wake();ctx&&ctx.resume()}});
+
+async function start(){
+  const mp=mode==='gps'?askMotion():null;
+  $('go').disabled=true;
+  try{if(!ctx)await initAudio();else{ctx.resume();silent.play().catch(()=>{})}}catch(e){note('이 브라우저에서 오디오를 시작하지 못했어요.');$('go').disabled=false;return}
+  running=true;rpm=P.idle;gear=1;speed=mode==='demo'?0:speed;
+  send({p:P,vol:vol/100,pops:pops?1:0,rpm:P.idle,th:0});
+  master.gain.setTargetAtTime(1,ctx.currentTime,.08);
+  revT=.25;lastT=performance.now()/1000;timer=setInterval(tick,20);startT=lastT;
+  if(mode==='gps'){startGps();enableMotion(mp)}wake();setTimeout(sensorStatus,3200);
+  $('go').textContent='시동 끄기';$('go').classList.add('on');$('go').disabled=false;status()}
+function stop(){running=false;clearInterval(timer);stopGps();disableMotion();sensorStatus();
+  if(master){master.gain.setTargetAtTime(0,ctx.currentTime,.15);setTimeout(()=>{if(!running){ctx.suspend();silent&&silent.pause()}},700)}
+  try{wl&&wl.release()}catch(e){}wl=null;rpm=0;speed=0;draw();
+  $('go').textContent='시동 걸기';$('go').classList.remove('on');status()}
+$('go').onclick=()=>running?stop():start();
+
+/* ---------- pedals & rev ---------- */
+function hold(el,set){const on=e=>{e.preventDefault();set(1);el.classList.add('down');try{el.setPointerCapture(e.pointerId)}catch(_){}},
+  off=()=>{set(0);el.classList.remove('down')};
+  el.addEventListener('pointerdown',on);['pointerup','pointercancel','lostpointercapture'].forEach(t=>el.addEventListener(t,off));el.addEventListener('contextmenu',e=>e.preventDefault())}
+hold($('gas'),v=>pedal=v);hold($('brake'),v=>brake=v);
+document.addEventListener('keydown',e=>{if(mode!=='demo'||!running||e.target.tagName==='INPUT')return;
+  if(e.key==='ArrowUp'||e.key===' '){pedal=1;e.preventDefault()}if(e.key==='ArrowDown'){brake=1;e.preventDefault()}});
+document.addEventListener('keyup',e=>{if(e.key==='ArrowUp'||e.key===' ')pedal=0;if(e.key==='ArrowDown')brake=0});
+$('dash').addEventListener('click',()=>{if(running&&speed<3)revT=.32});
+
+syncUI();buildGauge();status();
+}
+</script>
+</body>
+</html>
