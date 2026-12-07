@@ -63,6 +63,7 @@ input[type=range]{width:100%;accent-color:var(--red);height:32px}
 .tog input{width:22px;height:22px;accent-color:var(--red)}
 .note{background:var(--panel);border-left:3px solid var(--red);border-radius:8px;padding:12px 14px;font-size:14px;color:var(--ink)}
 .note[hidden]{display:none}
+.diag{font-size:13px;color:var(--dim);margin:6px 0 0}
 .sens{display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:14px;color:var(--dim);margin:-6px 0 0;min-height:44px}
 .sens[hidden]{display:none}
 .sens b{color:var(--ink);font-weight:600}
@@ -117,6 +118,7 @@ input[type=range]{width:100%;accent-color:var(--red);height:32px}
       <label class="row"><span>반응 감도</span><input type="range" id="sens" min="50" max="200" value="100"><output id="sensO" class="num">1.0×</output></label>
       <label class="row"><span>속도 배율</span><input type="range" id="mult" min="10" max="30" step="5" value="20"><output id="multO" class="num">2.0×</output></label>
       <label class="tog"><span>애프터파이어 팝 (감속 시 타닥)</span><input type="checkbox" id="pops" checked></label>
+      <p class="diag num" id="diag"></p>
     </div>
   </div>
 </main>
@@ -151,50 +153,8 @@ input[type=range]{width:100%;accent-color:var(--red);height:32px}
   </div>
 </section>
 
+<script src="engine.js"></script>
 <script>
-class EngineDSP{
-  constructor(sr){this.sr=sr;this.seed=22222;this.rpm=800;this.tr=800;this.th=0;this.tt=0;this.vol=.7;this.pops=1;this.cut=0;
-    this.e=0;this.pop=0;this.bov=0;this.boost=0;this.wp=0;this.nl=0;this.lp1=0;this.lpd=0;this.lp2=0;this.lp3=0;this.hx=0;this.hy=0;this.p=null}
-  rnd(){this.seed=(Math.imul(this.seed,1664525)+1013904223)>>>0;return this.seed/4294967296}
-  bp(f,q){const w=2*Math.PI*f/this.sr,a=Math.sin(w)/(2*q),a0=1+a;return{b0:a/a0,b2:-a/a0,a1:-2*Math.cos(w)/a0,a2:(1-a)/a0,x1:0,x2:0,y1:0,y2:0}}
-  run(s,x){const y=s.b0*x+s.b2*s.x2-s.a1*s.y1-s.a2*s.y2;s.x2=s.x1;s.x1=x;s.y2=s.y1;s.y1=y;return y}
-  profile(p){this.p=p;this.r1=this.bp(p.f1,p.q1);this.r2=this.bp(p.f2,p.q2);this.rh=this.bp(2600,.9);this.rp=this.bp(1100,1.1);this.rb=this.bp(3800,1.4);this.rr=this.bp(p.f2*3.2,1.3);
-    this.fa=p.ang.map((a,i)=>({a:a+p.off[i],m:p.amp[i]})).sort((x,y)=>x.a-y.a);this.ni=0;this.ph=this.fa[0].a}
-  set(m){if(m.p)this.profile(m.p);
-    if(m.th!=null){if(this.p&&this.p.turbo&&m.th<.1&&this.tt>.45&&this.boost>.3)this.bov=Math.max(this.bov,.6*this.boost);this.tt=m.th}
-    if(m.rpm!=null)this.tr=m.rpm;if(m.vol!=null)this.vol=m.vol;if(m.pops!=null)this.pops=m.pops;if(m.cut!=null)this.cut=m.cut}
-  fire(m){const p=this.p,r=this.rnd();
-    if(this.cut){if(r<.85){if(this.pops&&this.rnd()<.3)this.pop=Math.max(this.pop,.6+this.rnd()*.6);return}}
-    if(this.rpm>p.red*.985&&r<.6)return;
-    if(this.th<.06&&this.rpm>2400){if(r<.4){if(this.pops&&this.rnd()<.12+.25*Math.min(1,(this.rpm-2400)/4000))this.pop=Math.max(this.pop,.45+this.rnd()*.9);return}}
-    this.e+=(.3+.7*this.th)*m*(.93+this.rnd()*.14)}
-  render(out){const n=out.length,sr=this.sr,p=this.p;if(!p){out.fill(0);return}
-    const kr=1-Math.exp(-1/(sr*.035)),kt=1-Math.exp(-1/(sr*.02));
-    const fp=Math.max(5,this.rpm/60*p.cyl/2),tau=Math.min(.011,Math.max(.0016,.32/fp)),dec=Math.exp(-1/(sr*tau));
-    const fc=Math.min(9500,(450+3300*this.th+this.rpm*.35)*p.bright),a=1-Math.exp(-2*Math.PI*fc/sr);
-    const pd=Math.exp(-1/(sr*.011)),bd=Math.exp(-1/(sr*.22)),kl=.12,kd=1-Math.exp(-2*Math.PI*35/sr),hp=Math.exp(-2*Math.PI*28/sr);
-    const drive=1.2+3.2*this.th,nd=Math.tanh(drive),load=.55+.45*Math.min(1,this.rpm/p.red*1.3);
-    if(p.turbo){const bt=this.th*Math.min(1,this.rpm/(p.red*.55));this.boost+=(bt-this.boost)*(1-Math.exp(-n/sr/(bt>this.boost?.7:.25)))}
-    for(let i=0;i<n;i++){
-      this.rpm+=(this.tr-this.rpm)*kr;this.th+=(this.tt-this.th)*kt;
-      this.ph+=this.rpm/60*360/sr;
-      while(this.ph>=this.fa[this.ni].a){this.fire(this.fa[this.ni].m);if(++this.ni>=this.fa.length){this.ni=0;this.ph-=720}}
-      const w=this.rnd()*2-1;this.nl+=(w-this.nl)*.35;
-      const ex=this.e*(1+.5*this.nl);this.e*=dec;
-      const pp=this.pop*w;this.pop*=pd;
-      this.lp1+=(ex-this.lp1)*kl;this.lpd+=(this.lp1-this.lpd)*kd;
-      let s=(this.lp1-this.lpd)*p.g0+this.run(this.r1,ex+pp*.4)*p.g1*6+this.run(this.r2,ex)*p.g2*4;
-      s+=this.run(this.rp,pp)*2.2+this.run(this.rr,ex*this.nl)*(.5+1.5*this.th)*p.rasp*5;
-      s+=this.run(this.rh,w)*(.01+.05*this.th)*(this.rpm/p.red);
-      if(p.turbo){this.wp+=2*Math.PI*(1500+6500*this.boost)/sr;if(this.wp>6.2832)this.wp-=6.2832;
-        s+=Math.sin(this.wp)*.035*this.boost*this.boost+this.run(this.rb,w)*this.bov*1.4;this.bov*=bd}
-      s=Math.tanh(s*drive)/nd;
-      this.lp2+=(s-this.lp2)*a;this.lp3+=(this.lp2-this.lp3)*a;
-      const y=hp*(this.hy+this.lp3-this.hx);this.hx=this.lp3;this.hy=y;
-      out[i]=Math.tanh(y*p.gain*this.vol*load*1.15)*.9}
-  }
-}
-
 {
 const R=(a,b,s)=>Array.from({length:Math.round((b-a)/s)+1},(_,i)=>a+i*s);
 const PROFILES={
@@ -209,7 +169,7 @@ const store={get(k,d){try{const v=localStorage.getItem('evx.'+k);return v==null?
 let eng=store.get('eng','v8');if(!PROFILES[eng])eng='v8';
 let P=PROFILES[eng],vol=store.get('vol',70),sens=store.get('sens',100),mult=store.get('mult',20),pops=store.get('pops',true),mode='gps';
 let ctx=null,master=null,send=()=>{},silent=null,running=false,timer=0,wl=null,watch=null;
-let startT=0,speed=0,rpm=0,gear=1,thr=0,thrS=0,thrIn=0,shiftT=0,cutT=0,blipT=0,revT=0,free=0,pedal=0,brake=0,lastT=0;
+let drawQ=0,startT=0,speed=0,rpm=0,gear=1,thr=0,thrS=0,thrIn=0,shiftT=0,cutT=0,blipT=0,revT=0,free=0,pedal=0,brake=0,lastT=0;
 let gS=0,gT=0,gAcc=0,gLast=null,gOk=false;
 
 /* ---------- gauge ---------- */
@@ -341,35 +301,46 @@ function tick(){
   r=clamp(r,P.idle*.95,P.red);
   rpm+=(r-rpm)*Math.min(1,dt*(cutT>0?18:14));
   if(cutT>0)th=0;if(blipT>0)th=.75;
-  send({rpm,th,cut:cutT>0?1:0});draw()}
+  if(!isFinite(speed))speed=0;if(!isFinite(vF))vF=0;if(!isFinite(thr))thr=0;if(!isFinite(thrS))thrS=0;if(!isFinite(rpm))rpm=P.idle;if(!isFinite(th))th=0;
+  send({rpm,th,cut:cutT>0?1:0});guardAudio(dt);
+  if(!drawQ){drawQ=1;requestAnimationFrame(()=>{drawQ=0;draw()})}}
 
 /* ---------- audio ---------- */
-function silentUrl(){const n=4000,b=new ArrayBuffer(44+n),v=new DataView(b),w=(o,s)=>[...s].forEach((c,i)=>v.setUint8(o+i,c.charCodeAt(0)));
-  w(0,'RIFF');v.setUint32(4,36+n,true);w(8,'WAVEfmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);v.setUint32(24,8000,true);v.setUint32(28,8000,true);v.setUint16(32,1,true);v.setUint16(34,8,true);w(36,'data');v.setUint32(40,n,true);
-  for(let i=0;i<n;i++)v.setUint8(44+i,128);return URL.createObjectURL(new Blob([b],{type:'audio/wav'}))}
+function silentUrl(sr){const n=Math.round(sr/2)*2,b=new ArrayBuffer(44+n),v=new DataView(b),w=(o,s)=>[...s].forEach((c,i)=>v.setUint8(o+i,c.charCodeAt(0)));
+  w(0,'RIFF');v.setUint32(4,36+n,true);w(8,'WAVEfmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);v.setUint32(24,sr,true);v.setUint32(28,sr*2,true);v.setUint16(32,2,true);v.setUint16(34,16,true);w(36,'data');v.setUint32(40,n,true);
+  return URL.createObjectURL(new Blob([b],{type:'audio/wav'}))}
 function meta(){try{if('mediaSession'in navigator)navigator.mediaSession.metadata=new MediaMetadata({title:'가상 배기음',artist:P.name+' · '+P.sub,album:'EV 배기음'})}catch(e){}}
 async function initAudio(){
   try{if(navigator.audioSession)navigator.audioSession.type='playback'}catch(e){}
-  ctx=new(window.AudioContext||window.webkitAudioContext)({latencyHint:'interactive'});ctx.resume();
-  silent=new Audio(silentUrl());silent.loop=true;silent.play().catch(()=>{});
+  ctx=new(window.AudioContext||window.webkitAudioContext)({latencyHint:'playback'});ctx.resume();
+  if(!navigator.audioSession){silent=new Audio(silentUrl(ctx.sampleRate));silent.loop=true;silent.play().catch(()=>{})}
+  ctx.onstatechange=()=>{if(running&&ctx.state!=='running')ctx.resume().then(()=>{rec++}).catch(()=>{})};
   master=ctx.createGain();master.gain.value=0;
   const comp=ctx.createDynamicsCompressor();comp.threshold.value=-10;comp.ratio.value=4;
   let node;
-  try{
-    const src=EngineDSP.toString()+`;class EP extends AudioWorkletProcessor{constructor(){super();this.d=new EngineDSP(sampleRate);this.port.onmessage=e=>this.d.set(e.data)}process(i,o){const c=o[0];this.d.render(c[0]);for(let k=1;k<c.length;k++)c[k].set(c[0]);return true}}registerProcessor('ev-engine',EP);`;
-    await ctx.audioWorklet.addModule(URL.createObjectURL(new Blob([src],{type:'text/javascript'})));
-    node=new AudioWorkletNode(ctx,'ev-engine',{numberOfInputs:0,outputChannelCount:[2]});send=m=>node.port.postMessage(m);
-  }catch(e){
-    const d=new EngineDSP(ctx.sampleRate);node=ctx.createScriptProcessor(512,1,2);
+  const blob=()=>URL.createObjectURL(new Blob([EngineDSP.toString()+`;class EP extends AudioWorkletProcessor{constructor(){super();this.d=new EngineDSP(sampleRate);this.port.onmessage=e=>this.d.set(e.data)}process(i,o){const c=o[0];if(c&&c[0]){this.d.render(c[0]);for(let k=1;k<c.length;k++)c[k].set(c[0])}return true}}registerProcessor('ev-engine',EP);`],{type:'text/javascript'}));
+  for(const [src,name] of [[()=>'engine.js','워클릿'],[blob,'워클릿(내장)']]){
+    if(node||!ctx.audioWorklet)break;
+    try{await ctx.audioWorklet.addModule(src());node=new AudioWorkletNode(ctx,'ev-engine',{numberOfInputs:0,outputChannelCount:[2]});aMode=name;
+      const n=node;send=m=>n.port.postMessage(m);n.onprocessorerror=()=>{aMode='오류';note('오디오 처리 중 오류가 났어요. 시동을 껐다 켜 주세요.')}}catch(e){node=null}}
+  if(!node){aMode='호환 모드';
+    const d=new EngineDSP(ctx.sampleRate);node=ctx.createScriptProcessor(4096,1,2);
     node.onaudioprocess=ev=>{const a=ev.outputBuffer.getChannelData(0);d.render(a);ev.outputBuffer.getChannelData(1).set(a)};send=m=>d.set(m)}
   node.connect(comp).connect(master).connect(ctx.destination);meta()}
+let aMode='-',rec=0,badT=0,audNote=false,diagT=0;
+function guardAudio(dt){if(!ctx||!running)return;
+  if(ctx.state!=='running'){const b0=badT;badT+=dt;if(Math.floor(badT*2)!==Math.floor(b0*2))ctx.resume().then(()=>{rec++}).catch(()=>{});
+    if(badT>2.5&&!audNote){audNote=true;note('다른 앱 소리 때문에 오디오가 멈췄어요. 화면을 한 번 탭하면 다시 켜져요.')}}
+  else{badT=0;if(audNote){audNote=false;note('')}}
+  if((diagT-=dt)<=0){diagT=1;$('diag').textContent=`오디오 ${aMode} · ${ctx.sampleRate}Hz · ${ctx.state==='running'?'정상':ctx.state} · 자동 복구 ${rec}회`}}
+document.addEventListener('pointerdown',()=>{if(running&&ctx&&ctx.state!=='running'){ctx.resume().then(()=>{rec++}).catch(()=>{});silent&&silent.play().catch(()=>{})}},true);
 async function wake(){try{if(navigator.wakeLock&&running)wl=await navigator.wakeLock.request('screen')}catch(e){}}
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&running){wake();ctx&&ctx.resume()}});
 
 async function start(){
   const mp=mode==='gps'?askMotion():null;
   $('go').disabled=true;
-  try{if(!ctx)await initAudio();else{ctx.resume();silent.play().catch(()=>{})}}catch(e){note('이 브라우저에서 오디오를 시작하지 못했어요.');$('go').disabled=false;return}
+  try{if(!ctx)await initAudio();else{ctx.resume();silent&&silent.play().catch(()=>{})}}catch(e){note('이 브라우저에서 오디오를 시작하지 못했어요.');$('go').disabled=false;return}
   running=true;rpm=P.idle;gear=1;speed=mode==='demo'?0:speed;
   send({p:P,vol:vol/100,pops:pops?1:0,rpm:P.idle,th:0});
   master.gain.setTargetAtTime(1,ctx.currentTime,.08);
@@ -392,6 +363,7 @@ document.addEventListener('keydown',e=>{if(mode!=='demo'||!running||e.target.tag
 document.addEventListener('keyup',e=>{if(e.key==='ArrowUp'||e.key===' ')pedal=0;if(e.key==='ArrowDown')brake=0});
 $('dash').addEventListener('click',()=>{if(running&&speed<3)revT=.32});
 
+window.__evx=()=>({speed,rpm,gear,thr,thrS,cutT,blipT,ctx:ctx&&ctx.state,aMode,rec,diag:$('diag').textContent,note:$('note').textContent});window.__evxInterrupt=()=>ctx&&ctx.suspend();
 syncUI();buildGauge();status();
 }
 </script>
